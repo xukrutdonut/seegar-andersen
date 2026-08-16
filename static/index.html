@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nomograma de Siggaard-Andersen — Calculadora de Gasometría</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>Nomograma de Siggaard-Andersen</h1>
+    <p class="subtitle">Calculadora de trastornos ácido-base a partir de gasometría arterial</p>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Cambiar tema">
+      <span class="icon" id="theme-icon">☀️</span>
+      <span class="label" id="theme-label">Modo día</span>
+    </button>
+  </header>
+
+  <!-- ============ Pestañas: Calculadora / Explicación ============ -->
+  <div class="tabs-bar">
+    <button class="tab-btn active" id="tab-calc" onclick="switchTab('calc')">Calculadora</button>
+    <button class="tab-btn" id="tab-info" onclick="switchTab('info')">Explicación</button>
+  </div>
+
+  <div class="main-grid">
+    <!-- ============ Panel de entrada ============ -->
+    <div class="panel input-panel">
+      <h2>Parámetros de gasometría</h2>
+      <form id="gasForm">
+        <div class="form-row">
+          <label for="pH">pH arterial <span class="required">*</span></label>
+          <input type="number" id="pH" name="pH" step="0.01" min="6.5" max="8.0" value="7.40" required>
+          <span class="hint">Normal: 7.35 – 7.45</span>
+        </div>
+
+        <div class="form-row">
+          <label for="pCO2">PCO₂ (mmHg) <span class="required">*</span></label>
+          <input type="number" id="pCO2" name="pCO2" step="0.1" min="10" max="150" value="40" required>
+          <span class="hint">Normal: 35 – 45</span>
+        </div>
+
+        <div class="form-row">
+          <label for="HCO3">HCO₃⁻ (mEq/L) <span class="optional">(opcional)</span></label>
+          <input type="number" id="HCO3" name="HCO3" step="0.1" min="5" max="60" placeholder="auto">
+          <span class="hint">Normal: 22 – 26 (se calcula si se deja vacío)</span>
+        </div>
+
+        <hr class="separator">
+
+        <div class="form-row">
+          <label for="pO2">PO₂ (mmHg) <span class="optional">(opcional)</span></label>
+          <input type="number" id="pO2" name="pO2" step="0.1" min="20" max="500" placeholder="opcional">
+        </div>
+
+        <div class="form-row">
+          <label for="SaO2">SaO₂ (%) <span class="optional">(opcional)</span></label>
+          <input type="number" id="SaO2" name="SaO2" step="0.1" min="50" max="100" placeholder="opcional">
+        </div>
+
+        <hr class="separator">
+        <p class="section-label">Para clasificación de acidosis metabólica (anion gap)</p>
+
+        <div class="form-row">
+          <label for="Na">Na⁺ (mEq/L) <span class="optional">(opcional)</span></label>
+          <input type="number" id="Na" name="Na" step="0.1" min="100" max="170" placeholder="opcional">
+        </div>
+
+        <div class="form-row">
+          <label for="Cl">Cl⁻ (mEq/L) <span class="optional">(opcional)</span></label>
+          <input type="number" id="Cl" name="Cl" step="0.1" min="70" max="140" placeholder="opcional">
+        </div>
+
+        <div class="form-row">
+          <label for="Albumin">Albúmina (g/dL) <span class="optional">(opcional)</span></label>
+          <input type="number" id="Albumin" name="Albumin" step="0.1" min="1" max="8" placeholder="opcional">
+        </div>
+
+        <button type="submit" class="btn-calculate">Calcular diagnóstico</button>
+        <button type="button" class="btn-clear" onclick="clearForm()">Limpiar</button>
+      </form>
+    </div>
+
+    <!-- ============ Nomograma ============ -->
+    <div class="panel nomogram-panel">
+      <h2>Nomograma ácido-base</h2>
+      <div class="nomogram-wrapper">
+        <svg id="nomogram" viewBox="0 0 560 560" xmlns="http://www.w3.org/2000/svg">
+          <!-- Fondo (se rellena por JS con CSS var) -->
+          <rect id="svg-bg" x="0" y="0" width="560" height="560" rx="8"/>
+
+          <!-- Título del eje X -->
+          <text id="axis-x-title" x="300" y="550" text-anchor="middle" font-size="11" font-family="sans-serif">pH</text>
+
+          <!-- Título del eje Y -->
+          <text id="axis-y-title" x="15" y="280" text-anchor="middle" font-size="11" font-family="sans-serif" transform="rotate(-90 15 280)">PCO₂ (mmHg)</text>
+
+          <!-- Capa: bandas de confianza (entre límites) -->
+          <g id="bands"></g>
+
+          <!-- Capa: zonas diagnósticas -->
+          <g id="zones">
+            <!-- Se rellenan por JS -->
+          </g>
+
+          <!-- Ejes -->
+          <line id="axis-y" x1="70" y1="50" x2="70" y2="500"/>
+          <line id="axis-x" x1="70" y1="500" x2="520" y2="500"/>
+
+          <!-- Grid lines pH -->
+          <g id="grid-pH"></g>
+          <!-- Grid lines PCO2 -->
+          <g id="grid-pCO2"></g>
+
+          <!-- Líneas de isobandas HCO3 -->
+          <g id="hco3-lines"></g>
+
+          <!-- Líneas de compensación (centrales) -->
+          <g id="compensation-lines"></g>
+
+          <!-- Límites de bandas de confianza -->
+          <g id="confidence-limits"></g>
+
+          <!-- Punto del paciente -->
+          <g id="patient-point" style="display:none;">
+            <circle id="point-circle" cx="0" cy="0" r="6" fill="#ffd700" stroke="#fff" stroke-width="2"/>
+            <text id="point-label" x="0" y="0" fill="#ffd700" font-size="9" font-family="sans-serif" font-weight="bold"></text>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Panel de explicación ============ -->
+  <div id="info-panel" class="results-panel" style="display:none;">
+    <h2>Guía interpretativa del nomograma</h2>
+    <div class="info-content">
+
+      <div class="info-section">
+        <h3>Conceptos básicos</h3>
+        <p>El nomograma de Siggaard-Andersen relaciona tres parámetros de la gasometría arterial: <strong>pH</strong>, <strong>pCO₂</strong> e <strong>HCO₃⁻</strong> (bicarbonato). A partir de ellos se deriva el <strong>exceso de base (BE)</strong>, que aísla el componente metabólico del trastorno ácido-base.</p>
+        <table class="info-table">
+          <tr><th>Parámetro</th><th>Normal</th><th>Significado</th></tr>
+          <tr><td>pH</td><td>7.35 – 7.45</td><td>Acidemia si &lt; 7.35, alkalemia si &gt; 7.45</td></tr>
+          <tr><td>pCO₂</td><td>35 – 45 mmHg</td><td>Componente respiratorio</td></tr>
+          <tr><td>HCO₃⁻</td><td>22 – 26 mEq/L</td><td>Componente metabólico</td></tr>
+          <tr><td>BE</td><td>-2 a +2 mEq/L</td><td>Exceso de base (metabólico puro)</td></tr>
+        </table>
+      </div>
+
+      <div class="info-section">
+        <h3>Trastornos primarios</h3>
+        <table class="info-table">
+          <tr><th>Trastorno</th><th>pH</th><th>pCO₂</th><th>HCO₃⁻</th></tr>
+          <tr><td>Acidosis metabólica</td><td>↓</td><td>↓ (comp.)</td><td>↓↓</td></tr>
+          <tr><td>Alcalosis metabólica</td><td>↑</td><td>↑ (comp.)</td><td>↑↑</td></tr>
+          <tr><td>Acidosis respiratoria</td><td>↓</td><td>↑↑</td><td>↑ (comp.)</td></tr>
+          <tr><td>Alcalosis respiratoria</td><td>↑</td><td>↓↓</td><td>↓ (comp.)</td></tr>
+        </table>
+      </div>
+
+      <div class="info-section">
+        <h3>Agudo vs. crónico</h3>
+        <p>La distinción entre agudo y crónico se basa en si ha habido tiempo para que se desarrolle la compensación:</p>
+        <ul class="info-list">
+          <li><strong>Agudo</strong>: el trastorno es reciente y la compensación aún no se ha desarrollado. El pCO₂ (en trastornos metabólicos) o el HCO₃⁻ (en trastornos respiratorios) permanecen en rango normal.</li>
+          <li><strong>Crónico</strong>: el trastorno lleva tiempo y el sistema compensatorio ha actuado. El parámetro compensatorio se ha ajustado en la dirección esperada.</li>
+          <li><strong>Parcial</strong>: la compensación existe pero no coincide plenamente con la esperada, lo que sugiere un trastorno mixto o compensación incompleta.</li>
+        </ul>
+      </div>
+
+      <div class="info-section">
+        <h3>Reglas de compensación</h3>
+        <p>Las fórmulas predictivas permiten distinguir si la compensación es apropiada o si coexiste un segundo trastorno:</p>
+        <table class="info-table">
+          <tr><th>Trastorno primario</th><th>Fórmula de compensación</th><th>Tolerancia</th></tr>
+          <tr><td>Acidosis metabólica</td><td>pCO₂ = 1.5 × HCO₃⁻ + 8</td><td>± 2 mmHg</td></tr>
+          <tr><td>Alcalosis metabólica</td><td>pCO₂ = 0.7 × HCO₃⁻ + 20</td><td>± 5 mmHg</td></tr>
+          <tr><td>Acidosis respiratoria aguda</td><td>HCO₃⁻ = 24 + 1.0 × (ΔpCO₂/10)</td><td>± 2 mEq/L</td></tr>
+          <tr><td>Acidosis respiratoria crónica</td><td>HCO₃⁻ = 24 + 3.5 × (ΔpCO₂/10)</td><td>± 2 mEq/L</td></tr>
+          <tr><td>Alcalosis respiratoria aguda</td><td>HCO₃⁻ = 24 − 2.0 × (ΔpCO₂/10)</td><td>± 2 mEq/L</td></tr>
+          <tr><td>Alcalosis respiratoria crónica</td><td>HCO₃⁻ = 24 − 4.5 × (ΔpCO₂/10)</td><td>± 2 mEq/L</td></tr>
+        </table>
+        <p class="info-note">Si el valor medido cae dentro de la tolerancia, la compensación es apropiada. Si cae fuera, coexiste un segundo trastorno.</p>
+      </div>
+
+      <div class="info-section">
+        <h3>Lectura del nomograma</h3>
+        <ul class="info-list">
+          <li><strong>Eje X</strong>: pH de 6.80 a 7.80 (escala lineal).</li>
+          <li><strong>Eje Y</strong>: pCO₂ de 10 a 120 mmHg (escala logarítmica).</li>
+          <li><strong>Zonas coloreadas</strong>: indican las áreas de cada trastorno primario.</li>
+          <li><strong>Líneas diagonales</strong>: isobandas de HCO₃⁻ constante. Cada línea representa un valor fijo de bicarbonato.</li>
+          <li><strong>Bandas semitransparentes</strong>: intervalos de confianza de las fórmulas de compensación. Si el punto del paciente cae dentro de una banda, la compensación es apropiada.</li>
+          <li><strong>Punto dorado</strong>: representa los valores del paciente. La zona que se resalta indica el diagnóstico principal.</li>
+        </ul>
+      </div>
+
+      <div class="info-section">
+        <h3>Anion gap y delta ratio</h3>
+        <p>Cuando se introducen Na⁺ y Cl⁻, la calculadora determina el anion gap (AG = Na − (Cl + HCO₃⁻)):</p>
+        <ul class="info-list">
+          <li><strong>AG elevado (&gt;12)</strong>: cetoacidosis, acidosis láctica, insuficiencia renal, intoxicaciones.</li>
+          <li><strong>AG normal (≤12)</strong>: acidosis hiperclorémica (diarrea, acidosis tubular renal, etc.).</li>
+        </ul>
+        <p>El <strong>delta ratio</strong> (ΔAG / ΔHCO₃⁻) ayuda a detectar trastornos mixtos:</p>
+        <table class="info-table">
+          <tr><th>Delta ratio</th><th>Interpretación</th></tr>
+          <tr><td>&lt; 0.4</td><td>Acidosis hiperclorémica pura</td></tr>
+          <tr><td>0.4 – 1.0</td><td>AG normal a mixto</td></tr>
+          <tr><td>1.0 – 2.0</td><td>Acidosis de AG elevado</td></tr>
+          <tr><td>2.0 – 3.0</td><td>Acidosis de AG elevado (típica)</td></tr>
+          <tr><td>&gt; 3.0</td><td>AG elevado + alcalosis metabólica concomitante</td></tr>
+        </table>
+      </div>
+
+      <div class="info-section">
+        <h3>Herramienta educativa</h3>
+        <p class="info-note">Esta calculadora es una herramienta educativa y no sustituye el juicio clínico. Los resultados deben interpretarse en el contexto clínico del paciente.</p>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============ Resultados ============ -->
+  <div id="results" class="results-panel" style="display:none;">
+    <h2>Resultados</h2>
+    <div class="results-grid">
+      <div class="result-card" id="card-primary">
+        <h3>Diagnóstico principal</h3>
+        <p id="diag-primary" class="big-text">—</p>
+        <p id="diag-severity" class="sub-text"></p>
+        <p id="diag-compensation" class="sub-text"></p>
+      </div>
+
+      <div class="result-card" id="card-derived">
+        <h3>Parámetros derivados</h3>
+        <table class="result-table">
+          <tr><td>HCO₃⁻</td><td id="r-hco3">—</td></tr>
+          <tr><td>Exceso de base (BE)</td><td id="r-be">—</td></tr>
+          <tr><td>Bicarbonato estándar (SBC)</td><td id="r-sbc">—</td></tr>
+          <tr><td>Origen del HCO₃⁻</td><td id="r-hco3-src">—</td></tr>
+        </table>
+      </div>
+
+      <div class="result-card" id="card-flags">
+        <h3>Parámetros alterados</h3>
+        <ul id="r-flags" class="flags-list"></ul>
+      </div>
+
+      <div class="result-card" id="card-explanation">
+        <h3>Interpretación clínica</h3>
+        <ul id="r-explanation" class="explanation-list"></ul>
+      </div>
+
+      <div class="result-card" id="card-ag" style="display:none;">
+        <h3>Acidosis metabólica — Anion gap</h3>
+        <table class="result-table">
+          <tr><td>Anion gap</td><td id="r-ag">—</td></tr>
+          <tr id="r-ag-corr-row" style="display:none;"><td>AG corregido (alb.)</td><td id="r-ag-corr">—</td></tr>
+          <tr><td>Categoría</td><td id="r-ag-cat">—</td></tr>
+          <tr><td>Delta ratio</td><td id="r-delta-ratio">—</td></tr>
+          <tr><td>Interpretación delta</td><td id="r-delta-interp">—</td></tr>
+        </table>
+        <p class="sub-label">Diagnóstico diferencial:</p>
+        <ul id="r-ag-diff" class="diff-list"></ul>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p>Nomograma de Siggaard-Andersen — Herramienta educativa. No sustituye el juicio clínico.</p>
+  </footer>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
